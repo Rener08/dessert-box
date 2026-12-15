@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>甜品盒 · 三消挑战</title>
+<style>/*theme*/</style>
+<main>
+<canvas id="cv" aria-label="盒内甜品，点击选取"></canvas>
+<aside>
+
+<div class="hud"><div class="row"><span><svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="13" fill="#ffb443" stroke="#b85c32" stroke-width="2"/><circle cx="16" cy="17" r="10" fill="#fff9e4"/><path d="M16 10v7l5 3" stroke="#994b2f" stroke-width="3" fill="none" stroke-linecap="round"/></svg><strong id="time">08:00</strong></span></div><button id="pause" aria-label="暂停"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="2" width="7" height="20" rx="2"/><rect x="14" y="2" width="7" height="20" rx="2"/></svg></button></div>
+<section><div class="meter"><span>暂存盘</span><span id="count">0 / 7</span></div><div id="slots"></div><p id="hint">正在装入甜品…</p></section>
+<div class="actions">
+<button class="tool" id="back"><svg viewBox="0 0 80 66"><path d="M6 29L35 4V18Q75 16 71 59Q58 38 35 43V55Z" fill="#62d7aa" stroke="#236955" stroke-width="4" stroke-linejoin="round"/><path d="M16 29L30 17M43 24Q55 23 61 32" stroke="#dbfff0" fill="none" stroke-width="4" stroke-linecap="round"/></svg>移出<b>1</b></button>
+<button class="tool" id="match"><svg viewBox="0 0 80 66"><g transform="rotate(25 40 34)" stroke="#7e3946" stroke-width="4" stroke-linejoin="round"><path d="M14 5H31V34A9 9 0 0 0 49 34V5H66V34A26 26 0 0 1 14 34Z" fill="#ff596e"/><path d="M14 5H31V19H14ZM49 5H66V19H49Z" fill="#d5f6ff"/><path d="M20 26V35Q21 45 30 50" fill="none" stroke="#ffbcbe" stroke-linecap="round"/></g></svg>凑齐<b>1</b></button>
+<button class="tool" id="mix"><svg viewBox="0 0 80 66"><g fill="none" stroke="#623885" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"><path id="ar" d="M11 17H21C38 17 42 49 59 49H69L60 40M69 49L60 58M11 49H21Q28 49 33 42M47 24Q52 17 59 17H69L60 8M69 17L60 26" stroke="inherit" stroke-width="inherit"/><use href="#ar" style="stroke:#bd85fd;stroke-width:6"/></g></svg>打乱<b>1</b></button>
+</div>
+
+</aside></main>
+<div id="veil" hidden><article><h2 id="title"></h2><p id="desc"></p><div id="prefs"><button id="music" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-3v13M9 9l11-3M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 16a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0"/></svg><span>音乐 开</span></button><button id="audio" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3ZM16 9q3 3 0 6M19 6q6 6 0 12"/></svg><span>音效 开</span></button><button id="buzz" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v16H8ZM5 8v8M2 10v4M19 8v8M22 10v4"/></svg><span>震动 开</span></button></div><div class="choices"><button id="watch" hidden>观看模拟广告</button><button id="again">重新开始</button><button id="go">继续</button></div></article></div>

@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "esbuild": "^0.25.10",
+    "playwright-core": "^1.66.0",
+    "pngjs": "^7.0.0",
+    "three": "^0.180.0"
+  },
+  "scripts": {
+    "build": "node src/build.cjs",
+    "test": "npm run build && cd src && node mesh-test.cjs && node physics-test.cjs && node check.cjs"
+  }
+}
