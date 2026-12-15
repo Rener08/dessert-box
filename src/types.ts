@@ -16,7 +16,7 @@ export type TrayItem = { id: number; k: number };
 export type FlightInfo = {
   x: number;
   y: number;
-  q: unknown;
+  q: import('three').Quaternion;
   scale: number;
   id: number;
   k: number;

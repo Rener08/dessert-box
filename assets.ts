@@ -5,8 +5,8 @@ import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUt
 const PI=Math.PI,canvas=document.createElement('canvas')
 canvas.width=canvas.height=512
 const c=canvas.getContext('2d')!
-function fill(col,x,y,w,h){c.fillStyle=col;c.fillRect(x,y,w,h)}
-function circle(x,y,r,col){c.beginPath();c.arc(x,y,r,0,2*PI);c.fillStyle=col;c.fill()}
+function fill(col:string,x:number,y:number,w:number,h:number){c.fillStyle=col;c.fillRect(x,y,w,h)}
+function circle(x:number,y:number,r:number,col:string){c.beginPath();c.arc(x,y,r,0,2*PI);c.fillStyle=col;c.fill()}
 let seed=37
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 fill('#ff8509',0,0,256,256)
@@ -35,15 +35,16 @@ fill('#ff82a4',256,404,256,108)
 for(let i=0;i<87;i++)circle(269+rand()*229,413+rand()*88,rand()*3+.6,'#df365e')
 fill('#ff82a4',256,404,12,108)
 export {canvas}
-function uv(g,fn){
+type UV=(x:number,y:number,z:number,u:number,v:number)=>number[]
+function uv(g:T.BufferGeometry,fn:UV){
  let a=g.attributes.position,t=g.attributes.uv
  for(let j=0;j<a.count;j++){let [x,y]=fn(a.getX(j),a.getY(j),a.getZ(j),t.getX(j),t.getY(j));t.setXY(j,x/512,1-y/512)}
  return g
 }
-function lathe(rows,n,fn){return uv(new T.LatheGeometry(rows.map(([r,h])=>new T.Vector2(r,h)),n),fn)}
-function rounded(w,h,d,r,y,fn){
+function lathe(rows:number[][],n:number,fn:UV){return uv(new T.LatheGeometry(rows.map(([r,h])=>new T.Vector2(r,h)),n),fn)}
+function rounded(w:number,h:number,d:number,r:number,y:number,fn:UV){
  let g=new RoundedBoxGeometry(w,h,d,2,r).translate(0,y,0);g.clearGroups();return mergeVertices(uv(g,fn))}
-function join(...gs){return mergeGeometries(gs)}
+function join(...gs:T.BufferGeometry[]){return mergeGeometries(gs)}
 const orange=lathe([[0,-.186],[.92,-.186],[.977,-.166],[1,-.117],[1,.117],[.977,.166],[.92,.186],[0,.186]],32,(x,y,z)=>[128+x*120,128+z*120])
 const popsicle=join(rounded(1.29,2.12,.72,.29,.34,(x,y)=>[380+x*99,128-(y-.34)*114]),rounded(.265,.98,.135,.067,-1.09,(x,y)=>[272+x*65,130-(y+1.09)*225]))
 const flan=lathe([[0,-.77],[.91,-.77],[.97,-.754],[1,-.70],[.997,-.634],[.76,.513],[.731,.644],[.68,.712],[.615,.745],[0,.75]],36,(x,y,z,u)=>[8+240*u,269+(.75-y)*153])

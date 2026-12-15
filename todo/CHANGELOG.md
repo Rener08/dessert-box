@@ -1,5 +1,15 @@
 # 修改记录
 
+## 2026-12-16 网页五轮优化
+
+1. src/scene.ts、play.ts、flight.ts、ui/theme.css 按变化更新阴影和实例，共用坐标，短屏保留道具及末格提示。
+2. src/desserts.ts、waffle.ts 批绘饼干纹理，src/perf.cjs、check.cjs 增加微基准与短屏和重开回归。
+3. src/build.cjs、mesh-test.cjs 分开图鉴与局内精度，保留高光与关键轮廓。局内 392232 面。
+4. src/physics.ts、physics-test.cjs 增加接触方向、摩擦夹持休眠和抽走布丁支撑测试。
+5. tsconfig.json、assets.ts、src 下模型、类型、图鉴及交互模块启用严格检查，模型轴按 ID 映射，偏好本地保存，3.5 秒内连消逐级升调。
+
+各轮回归通过。交替复测脚本初始化仍略慢，真机待测，详见[性能对照](五轮性能对照.md)。
+
 ## 2026-12-15 甜品造型与渲染预算
 
 assets.ts、src/desserts.ts、src/surface.ts、src/waffle.ts、src/materials.ts 调整甜筒、巧克力整块网格、淋面、褶皱、糖霜和高光。图集按格裁切，草莓籽和气孔用纹理。保留星形饼干。未调整碰撞和玩法。

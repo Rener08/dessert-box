@@ -85,4 +85,4 @@ article button{padding:11px 20px;margin:6px;background:#ffe0b4}
 #go{background:linear-gradient(#ff8da9,#eb527f);box-shadow:0 4px #c84169;color:#fff}
 
 .pop{position:fixed;pointer-events:none;z-index:3;font-size:29px;color:#ff546f;font-weight:900;text-shadow:0 2px #fff}
-@media(max-height:540px){#hint{display:none}.tool{flex-direction:row}.tool svg{width:45%}}
+@media(max-height:540px){#hint:not(.urgent){display:none}#hint.urgent{margin:0;font-size:10px}.tool{flex-direction:row}.tool svg{width:45%}}

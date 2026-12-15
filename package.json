@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node src/build.cjs",
-    "test": "npm run typecheck && npm run build && cd src && node rules-test.cjs && node mesh-test.cjs && node physics-test.cjs && node check.cjs"
+    "test": "npm run typecheck && npm run build && cd src && node rules-test.cjs && node mesh-test.cjs && node physics-test.cjs && node check.cjs",
+    "perf": "node src/perf.cjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

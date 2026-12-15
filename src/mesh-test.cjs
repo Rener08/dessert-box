@@ -1,7 +1,7 @@
 const {buildSync}=require('esbuild')
-const js=buildSync({stdin:{contents:"import {geo,info} from './desserts';window.data={geo,info}",resolveDir:__dirname},bundle:true,write:false}).outputFiles[0].text
+const bundle=GALLERY=>buildSync({stdin:{contents:"import {geo,info} from './desserts';window.data={geo,info}",resolveDir:__dirname},define:{GALLERY:String(GALLERY)},bundle:true,write:false}).outputFiles[0].text
 ;(async()=>{const b=await require('playwright-core').chromium.launch({channel:'chrome'})
-try{const p=await b.newPage();await p.addScriptTag({content:js})
+try{for(const high of [false,true]){const js=bundle(high);const p=await b.newPage();await p.addScriptTag({content:js})
 const errors=await p.evaluate(()=>data.geo.flatMap((g,i)=>{
  const edges=new Map(),a=g.attributes.position
  const keys=Array.from({length:a.count},(_,j)=>[a.getX(j),a.getY(j),a.getZ(j)].map(v=>Math.round(v*100000)).join(','))
@@ -15,4 +15,4 @@ const errors=await p.evaluate(()=>data.geo.flatMap((g,i)=>{
  return bad.length?[[data.info[i].name,bad.length]]:[]
 }))
 console.log(errors);if(errors.length)process.exitCode=1
-}finally{await b.close()}})()
+await p.close()} }finally{await b.close()}})()

@@ -19,6 +19,10 @@ for(const flip of [0,1])for(const offset of [0,.03,.13]){
  const rest=pair.map(q=>q.b.translation())
  for(let t=0;t<120;t++)p.step()
  assert.deepEqual(pair.map(q=>q.b.translation()),rest)
+ p.remove(pair[0])
+ assert(pair[1].active,'upper pudding must wake when its base disappears')
+ for(let t=0;t<240;t++)p.step()
+ assert(pair[1].b.translation().y<1.2&&!pair[1].active)
  p.w.free()
 }
 for(let seed of [0,1]){

@@ -3,6 +3,8 @@ import A from '../points.json'
 declare const LAYOUTS:{order:number[],pose:number[]}[]
 export type Piece={id:number,k:number,b:R.RigidBody,c:R.Collider,still:number,quiet?:number,active:boolean}
 export const initialize=()=>R.init()
+const halfWidths=A.map(a=>Math.max(...a.size)*.5)
+const damping=A.map(a=>a.id==='02'?{linear:12,angular:14}:null)
 export class Pile{
  w=new R.World({x:0,y:-33,z:0})
  pieces=new Set<Piece>()
@@ -33,7 +35,7 @@ export class Pile{
   this.pieces.delete(p);this.active.delete(p);this.w.removeRigidBody(p.b)
   for(const q of this.pieces){
    const t=q.b.translation(),dy=t.y-v.y,dx=t.x-v.x,dz=t.z-v.z
-   const radius=(Math.max(...A[p.k].size)+Math.max(...A[q.k].size))*.5+.22
+   const radius=halfWidths[p.k]+halfWidths[q.k]+.22
    if(dy>=-1.65&&dx*dx+dz*dz+Math.min(dy,0)**2<radius**2){
     this.wake(q)
    }
@@ -55,18 +57,31 @@ export class Pile{
   }
  }
  private hasSupport(p:Piece):boolean{
-  let supported=false
-  this.w.contactPairsWith(p.c,other=>{
-   if(supported)return
+  // Collect first: avoid re-entering Rapier while iterating its narrow phase.
+  const contacts:R.Collider[]=[]
+  this.w.contactPairsWith(p.c,c=>contacts.push(c))
+  let supported=false,touching=false
+  for(const other of contacts){
    const parent=other.parent()
-   if(!parent||parent.isFixed())supported=true
-  })
-  return supported
+   if(parent&&!parent.isFixed())continue
+   this.w.contactPair(p.c,other,(m,flipped)=>{
+    // Normal points from the first collider to the second. Ignore vertical walls.
+    for(let i=0;i<m.numContacts();i++)if(m.contactDist(i)<.012){
+     touching=true
+     if((flipped?1:-1)*m.normal().y>=.06)supported=true
+     break
+    }
+   })
+   if(supported)break
+  }
+  // A piece wedged between sides can rest by friction. Trust only engine sleep there.
+  return supported||(touching&&p.b.isSleeping())
  }
  private age=0
  private quietFrames=0
- private windows=new WeakMap<Piece,{x:number,y:number,z:number,q:any,n:number}>()
+ private windows=new WeakMap<Piece,{x:number,y:number,z:number,q:ReturnType<R.RigidBody["rotation"]>,n:number}>()
  step(){
+  if(!this.active.size)return
   this.w.step()
   this.age++
   // End residual rolling as one group once the pile has finished dropping.
@@ -81,7 +96,8 @@ export class Pile{
   const park=this.age>=100&&this.quietFrames>=22
   for(const p of this.active){
    const b=p.b,{lSq,aSq}=states.get(p)!
-   if(A[p.k].id==='02'&&lSq<.42&&aSq<1.0){p.quiet=(p.quiet||0)+1;if(p.quiet>12){b.setLinearDamping(12);b.setAngularDamping(14)}}else{p.quiet=Math.max(0,(p.quiet||0)-3);b.setLinearDamping(.52);b.setAngularDamping(1.1)}
+   const damper=damping[p.k]
+   if(damper&&lSq<.42&&aSq<1.0){p.quiet=(p.quiet||0)+1;if(p.quiet>12){b.setLinearDamping(damper.linear);b.setAngularDamping(damper.angular)}}else{p.quiet=Math.max(0,(p.quiet||0)-3);b.setLinearDamping(park?4:.52);b.setAngularDamping(park?6:1.1)}
    if(lSq<.0064&&aSq<.0225)p.still++;else p.still=0
    // Detect bounded rocking without freezing bodies that are still sliding.
    const v=b.translation(),q=b.rotation()
@@ -89,7 +105,7 @@ export class Pile{
    if(!a||Math.hypot(v.x-a.x,v.y-a.y,v.z-a.z)>.035||Math.abs(q.x*a.q.x+q.y*a.q.y+q.z*a.q.z+q.w*a.q.w)<.998){
     a={x:v.x,y:v.y,z:v.z,q,n:0};this.windows.set(p,a)
    }
-   const wantFreeze=park||(p.quiet>24&&lSq<.18&&aSq<.42)||p.still>30||b.isSleeping()||++a.n>85
+   const wantFreeze=(park&&lSq<.16&&aSq<.6)||(p.quiet>24&&lSq<.18&&aSq<.42)||p.still>30||b.isSleeping()||++a.n>85
    if(wantFreeze&&this.hasSupport(p)){
     this.windows.delete(p)
     b.setLinvel({x:0,y:0,z:0},false);b.setAngvel({x:0,y:0,z:0},false)

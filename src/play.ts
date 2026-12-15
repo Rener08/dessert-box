@@ -6,7 +6,7 @@ import {initialize,Pile,Piece} from './physics'
 import cfg from '../config.json'
 import {insertIntoTray,removeFromTray,completeTripleInTray} from './rules'
 import type {BoosterId,BoosterStock,FlightInfo,GameStage,TrayItem} from './types'
-const $=(id:string)=>document.getElementById(id) as any
+const $=(id:string)=>document.getElementById(id)!
 const slots=$('slots') as HTMLElement
 let tray:TrayItem[]=[]
 const meshes=new Map<T.Object3D,number>(live.map((m,i)=>[m,i])),groups=live.map(()=>[] as Piece[])
@@ -20,7 +20,11 @@ const unlockEvents=['pointerdown','pointerup','click','keydown'] as const
 function unlock(){if(begin())unlockEvents.forEach(ev=>window.removeEventListener(ev,unlock))}
 unlockEvents.forEach(ev=>window.addEventListener(ev,unlock,{passive:true}))
 function tone(f:number,d=.09,delay=0){if(sound)playTone(f,d,delay)}
-function draw(){
+let changed=true
+function draw(full=changed){
+ if(full){
+ changed=false
+ r.shadowMap.needsUpdate=true
  live.forEach((m,i)=>{m.count=0;groups[i].length=0})
  for(const p of pile.pieces){
   const m=live[p.k];obj.position.copy(p.b.translation());obj.quaternion.copy(p.b.rotation());obj.updateMatrix()
@@ -30,6 +34,13 @@ function draw(){
  for(const m of live){
   m.visible=m.count>0;if(!m.visible)continue
   m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere()
+ }
+ }else if(dirty){
+  for(const m of live){
+   const group=groups[meshes.get(m)!]
+   for(let j=0;j<m.count;j++)m.setColorAt(j,group[j]===hover?COLOR_HOVER:COLOR_NORMAL)
+   if(m.instanceColor)m.instanceColor.needsUpdate=true
+  }
  }
  const rect=getCvRect()
  r.setScissorTest(false);r.clear()
@@ -41,7 +52,7 @@ function draw(){
  dirty=false
 }
 function hit(x:number,y:number){
- const b=cv.getBoundingClientRect()
+ const b=getCvRect()
  pointerNdc.set(2*(x-b.left)/b.width-1,1-2*(y-b.top)/b.height)
  ray.setFromCamera(pointerNdc,cam)
  const h=ray.intersectObjects([...live.filter(m=>m.visible),bin],true)[0]
@@ -71,7 +82,7 @@ function ui(flight:FlightInfo|null=null){
     if(mode==='back'){
      const res=removeFromTray(tray,i);tray=res.tray
      if(res.removed)pile.putBack(res.removed.k,res.removed.id)
-     stock.back--;mode='';dirty=true;tone(330);ui()
+     changed=true;stock.back--;mode='';dirty=true;tone(330);ui()
     }else if(mode==='match')complete(p.k)
    }
   }else{
@@ -80,9 +91,10 @@ function ui(flight:FlightInfo|null=null){
  }
  trayView(tray,flight,stage==='opening')
  for(const id of ['back','match','mix'] as BoosterId[]){
-  $(id).disabled=stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
-  $(id).classList.toggle('chosen',mode===id);$(id).querySelector('b').textContent=stock[id]||'+'
+  ;($(id) as HTMLButtonElement).disabled=stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
+  $(id).classList.toggle('chosen',mode===id);$(id).querySelector('b')!.textContent=String(stock[id]||'+')
  }
+ $('hint').classList.toggle('urgent',!!mode||tray.length===limit-1)
  $('hint').textContent=stage==='opening'?'甜品落盒中…':mixing?'正在打乱…':mode==='back'?'点暂存盘中的一件放回盒内 · 再按取消':mode==='match'?'点盒中或暂存盘中的甜品 · 再按取消':tray.length===limit-1?'只剩一格，第七件必须消除！':'点击甜品，集齐三个相同的就能消除'
  clock()
 }
@@ -93,9 +105,16 @@ function effect(k:number,x:number,y:number,matched:boolean,index:number){
   a.animate([{transform:'translateY(0)'},{transform:'translateY(-64px)',opacity:0}],{duration:680}).onfinish=()=>a.remove()
  }
 }
-function settle(n:number,flight){
- cleared+=n;mode='';hover=null;dirty=true
- tone(n?660:440);if(n){tone(830,.14,.07);tone(990,.2,.14)}
+let lastMatch=-Infinity,combo=0
+function settle(n:number,flight:FlightInfo){
+ changed=true;cleared+=n;mode='';hover=null;dirty=true
+ if(n){
+  const now=performance.now()
+  combo=now-lastMatch<3500?Math.min(4,combo+1):0
+  lastMatch=now
+  const rate=2**(combo/12)
+  tone(660*rate);tone(830*rate,.14,.07);tone(990*rate,.2,.14)
+ }else tone(440)
  if(vibrate)navigator.vibrate?.(n?22:9)
  ui(flight)
  if(!pile.pieces.size&&!tray.length)dialog('win')
@@ -118,7 +137,7 @@ function complete(k:number,x?:number,y?:number){
  a.forEach(p=>pile.remove(p))
  tray=nextTray
  stock.match--;settle(3,{...from,k,id:a[0].id,index:tray.length,matched:true})
- const b=cv.getBoundingClientRect();effect(k,x??b.left+b.width/2,y??b.top+b.height/2,true,tray.length)
+ const b=getCvRect();effect(k,x??b.left+b.width/2,y??b.top+b.height/2,true,tray.length)
 }
 function ready(){advance(performance.now());return stage==='play'&&!mixing}
 for(const id of ['back','match','mix'] as BoosterId[])$(id).onclick=()=>{
@@ -152,25 +171,38 @@ function offer(id:BoosterId){
   },100)
  }
 }
-function dialog(type:GameStage){
+function dialog(type:Exclude<GameStage,'loading'|'opening'|'play'>){
  $('watch').hidden=true
  if(!pile)return
  music(false);stage=type;click=null;hover=null;dirty=true
  const won=type==='win',over=type==='overflow',ended=won||over||type==='timeout'
- $('title').textContent=({win:'甜品盒清空啦！',overflow:'暂存盘满了',timeout:'时间到了',paused:'休息一下',help:'玩法说明',restart:'重新开始？'})[type]
+ $('title').textContent=({ad:'',win:'甜品盒清空啦！',overflow:'暂存盘满了',timeout:'时间到了',paused:'休息一下',help:'玩法说明',restart:'重新开始？'})[type]
  $('desc').textContent=type==='help'?'8 分钟内清空 240 件甜品。点最上方可见的甜品，三个同款自动消除。第七件放入后没有消除就会失败。移出可放回一件，凑齐可指定同款，打乱可翻动整盒。每种初始一次，用完点 + 看模拟广告补一次。':type==='restart'?'当前进度将清空，换一盒甜品。':(over?'第七件没能凑成三个。':'')+'已消除 '+cleared+' 件 · '+cleared/3+' 组'
  $('prefs').hidden=type!=='paused';$('go').hidden=ended;$('go').textContent=type==='restart'?'取消':'继续'
  $('again').hidden=type==='help';$('again').textContent=ended?'再来一局':'重新开始'
  $('veil').hidden=false
 }
-function setPref(id,label){
- const el=$(id);el.querySelector('span').textContent=label
- el.setAttribute('aria-pressed',String(label.endsWith('开')))
+const key='dessert-box.preferences.v1'
+const prefs={music:true,audio:true,buzz:true}
+type Pref=keyof typeof prefs
+function setPref(id:Pref,label:string,save=true){
+ const el=$(id);el.querySelector('span')!.textContent=label
+ prefs[id]=label.endsWith('开')
+ el.setAttribute('aria-pressed',String(prefs[id]))
+ if(save)try{localStorage.setItem(key,JSON.stringify(prefs))}catch{/* storage may be disabled */}
 }
+try{
+ const stored=JSON.parse(localStorage.getItem(key)||'{}')
+ for(const id of ['music','audio','buzz'] as const)if(stored?.[id]===false){
+  setPref(id,({music:'音乐',audio:'音效',buzz:'震动'})[id]+' 关',false)
+ }
+}catch{/* use defaults */}
+if(!prefs.music)toggle()
+sound=prefs.audio;vibrate=prefs.buzz
 $("music").onclick=()=>{setPref('music',toggle()?"音乐 开":"音乐 关")}
 $('audio').onclick=()=>{sound=!sound;setPref('audio','音效 '+(sound?'开':'关'));unlock();tone(550)}
 $('buzz').onclick=()=>{vibrate=!vibrate;setPref('buzz','震动 '+(vibrate?'开':'关'))}
-function pause(t){if(stage==='play'){advance(performance.now());if(stage==='play')dialog(t)}}
+function pause(t:'paused'){if(stage==='play'){advance(performance.now());if(stage==='play')dialog(t)}}
 $('pause').onclick=()=>pause('paused')
 $('go').onclick=()=>{clearInterval(adTimer);$('watch').hidden=true;$('veil').hidden=true;stage="play";music(true);last=performance.now();ui()}
 $('again').onclick=()=>{seed=1-seed;start()}
@@ -195,10 +227,11 @@ let pointer:[number,number]|null=null
 cv.onpointermove=e=>{if(e.pointerType==='mouse'&&stage==='play')pointer=[e.clientX,e.clientY]}
 cv.onpointerleave=()=>{pointer=null;hover=null;dirty=true}
 function start(){
+ combo=0;lastMatch=-Infinity
  pile?.w.free();pile=new Pile(seed);steps=0;acc=0;mode='';mixing=0;remaining=level.seconds;cleared=0
  stock={back:cfg.boosters.return,match:cfg.boosters.complete,mix:cfg.boosters.shuffle}
  tray.length=0;hover=null;click=null;stage='opening';pointer=null;last=performance.now();$('veil').hidden=true
- resize();draw();ui()
+ resize();draw(true);ui()
 }
 function advance(now:number){
  const rawDt=Math.max(0,(now-last)/1000);last=Math.max(now,last)
@@ -212,14 +245,14 @@ function advance(now:number){
  let subSteps=0
  while(acc>=1/60&&subSteps<MAX_SUB_STEPS){
   acc-=1/60;subSteps++
-  if(pile.active.size){pile.step();dirty=true}
+  if(pile.active.size){pile.step();changed=dirty=true}
   steps++
   if(mixing&&!--mixing)ui()
   if(stage==='opening'&&steps>=56){stage="play";music(true);ui();if(document.hidden)dialog('paused')}
  }
  if(subSteps===MAX_SUB_STEPS)acc=0
 }
-function tick(now){
+function tick(now:number){
  advance(now)
  if(pointer){
   const p=hit(pointer[0],pointer[1]);pointer=null
@@ -229,5 +262,18 @@ function tick(now){
  if(stage==='play'&&Math.ceil(remaining)!==displaySecond){displaySecond=Math.ceil(remaining);clock()}
  requestAnimationFrame(tick)
 }
-window.onresize=()=>{resize();trayView(tray);dirty=true}
+let pending=false
+function layout(){
+ if(pending)return
+ pending=true
+ requestAnimationFrame(()=>{
+  pending=false;resize();trayView(tray,null,false,true);dirty=true
+ })
+}
+const observer=new ResizeObserver(layout)
+observer.observe(cv);observer.observe(slots)
+window.addEventListener('resize',layout)
+window.addEventListener('scroll',layout,true)
+window.visualViewport?.addEventListener('resize',layout)
+window.visualViewport?.addEventListener('scroll',layout)
 initialize().then(()=>{start();requestAnimationFrame(tick)}).catch(err=>{$('hint').textContent='加载失败，请刷新页面';console.error(err)})

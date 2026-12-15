@@ -8,7 +8,7 @@ const cv=$( 'cv' )
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,140)
 const r=new T.WebGLRenderer({alpha:true,antialias:true})
 r.autoClear=false
-r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
+r.shadowMap.autoUpdate=false;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
 Object.assign(r.domElement.style,{position:'fixed',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'2'})
 document.body.append(r.domElement)
 

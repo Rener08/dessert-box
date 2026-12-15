@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {cam,cv,live,info} from './scene'
+import {cam,getCvRect,live,info} from './scene'
 import type {FlightInfo,TrayItem} from './types'
 
 const scene=new T.Scene(),camera=new T.OrthographicCamera(0,1,1,0,1,2000)
@@ -23,13 +23,13 @@ let slotRects:DOMRect[]=[]
 let currentTray:TrayItem[]=[]
 
 export function origin(p:{b:{translation:()=>T.Vector3Like,rotation:()=>T.QuaternionLike}}){
- const rect=cv.getBoundingClientRect()
+ const rect=getCvRect()
  tmpVec.copy(p.b.translation()).project(cam)
  const q=new T.Quaternion().copy(cam.quaternion).invert().multiply(tmpQuat.copy(p.b.rotation()))
  return {x:rect.left+(tmpVec.x+1)*rect.width/2,y:rect.top+(1-tmpVec.y)*rect.height/2,q,scale:rect.height/(cam.top-cam.bottom)}
 }
 
-export function trayView(tray:TrayItem[],flight:FlightInfo|null=null,reset=false){
+export function trayView(tray:TrayItem[],flight:FlightInfo|null=null,reset=false,measure=false){
  currentTray=tray
  if(reset)flying.clear()
  if(flight)flying.set(flight.id,{...flight,time:performance.now()})
@@ -37,7 +37,7 @@ export function trayView(tray:TrayItem[],flight:FlightInfo|null=null,reset=false
   camera.right=innerWidth;camera.top=innerHeight;camera.updateProjectionMatrix()
  }
  const slots=document.getElementById('slots')!
- slotRects=Array.from(slots.children,c=>c.getBoundingClientRect())
+ if(measure||reset||slotRects.length!==slots.children.length)slotRects=Array.from(slots.children,c=>c.getBoundingClientRect())
 }
 
 export function hasActiveFlight(){return flying.size>0}
@@ -60,7 +60,7 @@ export function renderOverlay(r:T.WebGLRenderer){
   if(f){
    const arc=Math.sin(t*Math.PI),a=t*t*(3-2*t)
    m.position.set(f.x+(x-f.x)*a,innerHeight-f.y-(y-f.y)*a+arc*55,200)
-   m.quaternion.copy(tmpQuat.copy(f.q as T.Quaternion).slerp(m.quaternion,a));m.rotateY(arc*.86)
+   m.quaternion.copy(tmpQuat.copy(f.q).slerp(m.quaternion,a));m.rotateY(arc*.86)
    m.scale.setScalar((f.scale+(target-f.scale)*a)*(1+.18*arc)*(f.matched?Math.min(1,(1-t)*5):1))
   }else{
    m.position.set(x,innerHeight-y,0);m.scale.setScalar(target)

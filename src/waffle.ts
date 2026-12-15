@@ -1,14 +1,15 @@
 import * as T from 'three'
 
 // Two dimpled faces share the outer crust. Heights are in local model units.
-export function waffle(crumb:(u:number,v:number)=>number[]){
+export function waffle(crumb:(u:number,v:number)=>number[],compact=false){
+ const tint=new T.Color()
  const xyz:number[]=[],rgb:number[]=[],ix:number[]=[],uv:number[]=[]
  const vertices=new Map<string,number>()
  function vert(x:number,y:number,z:number,col:number){
   const key=[x,y,z].map(n=>Math.round(n*1e5)).join()
   if(vertices.has(key))return vertices.get(key)!
   const id=xyz.length/3
-  vertices.set(key,id);xyz.push(x,y,z);rgb.push(...new T.Color(col).toArray());uv.push(...crumb(.5+x*.424+y*.24,.5+z*.424+y*.24))
+  vertices.set(key,id);xyz.push(x,y,z);rgb.push(...tint.setHex(col).toArray());uv.push(...crumb(.5+x*.424+y*.24,.5+z*.424+y*.24))
   return id
  }
  function strip(a:number[],b:number[],reverse:boolean){
@@ -24,6 +25,7 @@ export function waffle(crumb:(u:number,v:number)=>number[]){
   [.229,.176,0xe78a24],[.207,.099,0xc26412],[.19,.081,0xbd5910],
   [.16,.074,0xd87719],[.105,.074,0xe68b21]
  ]
+ if(compact)profile.pop() // flat pocket floor
  for(const sign of [1,-1])for(const x of [-.62,0,.62])for(const z of [-.62,0,.62]){
   let prev:number[]=[]
   for(const [level,[r,h,c]] of profile.entries()){

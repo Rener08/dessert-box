@@ -31,6 +31,19 @@ for(let [i,[x,y]] of sequence.entries()){
  if(i===6)assert.equal(await text('count'),'4 / 7')
 }
 assert.equal(await text('title'),'暂存盘满了')
+await click('again');await ready()
+await p.setViewportSize({width:375,height:530})
+await click('match')
+assert(await p.locator('#hint').isVisible())
+assert.match(await text('hint'),/点盒中/)
+await click('match')
+for(let n=0;n<3;n++){
+ await click('pause');await click('again');await ready()
+ assert.equal(await text('count'),'0 / 7')
+ assert.equal(await p.locator('canvas[data-engine]').count(),1)
+}
+await p.reload();await ready();await click('pause')
+assert.equal(await text('music'),'音乐 关')
 await p.goto(require('url').pathToFileURL(__dirname+'/../dist/图鉴.html').href)
 assert.equal(await p.locator('nav button').count(),20);await click('white');await p.locator('nav button').nth(16).click()
 assert.match(await p.innerText('h2'),/果冻/);assert.deepEqual(errors,[]);console.log('browser checks passed')
