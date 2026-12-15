@@ -7,7 +7,12 @@
     "three": "^0.180.0"
   },
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "build": "node src/build.cjs",
-    "test": "npm run build && cd src && node mesh-test.cjs && node physics-test.cjs && node check.cjs"
+    "test": "npm run typecheck && npm run build && cd src && node rules-test.cjs && node mesh-test.cjs && node physics-test.cjs && node check.cjs"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2"
   }
 }

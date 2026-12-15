@@ -4,6 +4,7 @@
 !/README.md
 !/AGENTS.md
 !/package*.json
+!/tsconfig.json
 !/assets.ts
 !/config.json
 !/drop1.json

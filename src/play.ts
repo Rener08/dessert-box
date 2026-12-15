@@ -1,37 +1,49 @@
-import {music,begin,toggle} from "./music"
-import {origin,trayView} from './flight'
+import {music,begin,toggle,playTone} from "./music"
+import {origin,trayView,hasActiveFlight,renderOverlay} from './flight'
 import * as T from 'three'
-import {cam,cv,live,scene,bin,r,info,resize} from './scene'
+import {cam,cv,live,scene,bin,r,info,resize,getCvRect} from './scene'
 import {initialize,Pile,Piece} from './physics'
 import cfg from '../config.json'
+import {insertIntoTray,removeFromTray,completeTripleInTray} from './rules'
+import type {BoosterId,BoosterStock,FlightInfo,GameStage,TrayItem} from './types'
 const $=(id:string)=>document.getElementById(id) as any
-const slots=$('slots'),tray:{id:number,k:number}[]=[]
-const meshes=new Map(live.map((m,i)=>[m,i])),groups=live.map(()=>[] as Piece[])
+const slots=$('slots') as HTMLElement
+let tray:TrayItem[]=[]
+const meshes=new Map<T.Object3D,number>(live.map((m,i)=>[m,i])),groups=live.map(()=>[] as Piece[])
 const obj=new T.Object3D(),ray=new T.Raycaster(),level=cfg.levels[1],limit=cfg.slots
-let pile:Pile,seed=0,stage='loading',mode='',remaining=level.seconds,cleared=0,stock={},mixing=0
-let last=0,acc=0,dirty=true,steps=0,hover:Piece|null=null,click=null,sound=true,vibrate=true,audio:AudioContext
-function unlock(){begin();if(sound&&window.AudioContext){audio??=new AudioContext();if(audio.state==='suspended')audio.resume().catch(()=>{})}}
-window.addEventListener('pointerdown',unlock)
-function tone(f:number,d=.09,delay=0){
- if(!audio||!sound)return
- const a=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay
- a.frequency.setValueAtTime(f,t);a.frequency.exponentialRampToValueAtTime(f*1.2,t+d)
- g.gain.setValueAtTime(.045,t);g.gain.exponentialRampToValueAtTime(.0001,t+d)
- a.connect(g).connect(audio.destination);a.start(t);a.stop(t+d)
-}
+const COLOR_NORMAL=new T.Color(1,1,1),COLOR_HOVER=new T.Color(1.28,1.25,1.16),pointerNdc=new T.Vector2()
+const MAX_FRAME_DT=0.1,MAX_SUB_STEPS=2
+let pile:Pile,seed=0,stage:GameStage='loading',mode:BoosterId|''='',remaining=level.seconds,cleared=0
+let stock:BoosterStock={back:0,match:0,mix:0},mixing=0
+let last=0,acc=0,dirty=true,steps=0,hover:Piece|null=null,click:{id:number,x:number,y:number,target:Piece|null}|null=null,sound=true,vibrate=true
+const unlockEvents=['pointerdown','pointerup','click','keydown'] as const
+function unlock(){if(begin())unlockEvents.forEach(ev=>window.removeEventListener(ev,unlock))}
+unlockEvents.forEach(ev=>window.addEventListener(ev,unlock,{passive:true}))
+function tone(f:number,d=.09,delay=0){if(sound)playTone(f,d,delay)}
 function draw(){
  live.forEach((m,i)=>{m.count=0;groups[i].length=0})
  for(const p of pile.pieces){
   const m=live[p.k];obj.position.copy(p.b.translation());obj.quaternion.copy(p.b.rotation());obj.updateMatrix()
-  m.setColorAt(m.count,p===hover?new T.Color(1.28,1.25,1.16):new T.Color(1,1,1))
+  m.setColorAt(m.count,p===hover?COLOR_HOVER:COLOR_NORMAL)
   m.setMatrixAt(m.count++,obj.matrix);groups[p.k].push(p)
  }
- for(const m of live){m.visible=!!m.count;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.boundingSphere=null}
- r.render(scene,cam);dirty=false
+ for(const m of live){
+  m.visible=m.count>0;if(!m.visible)continue
+  m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere()
+ }
+ const rect=getCvRect()
+ r.setScissorTest(false);r.clear()
+ r.setViewport(rect.left,innerHeight-rect.bottom,rect.width,rect.height)
+ r.setScissor(rect.left,innerHeight-rect.bottom,rect.width,rect.height)
+ r.setScissorTest(true)
+ r.render(scene,cam)
+ renderOverlay(r)
+ dirty=false
 }
 function hit(x:number,y:number){
  const b=cv.getBoundingClientRect()
- ray.setFromCamera(new T.Vector2(2*(x-b.left)/b.width-1,1-2*(y-b.top)/b.height),cam)
+ pointerNdc.set(2*(x-b.left)/b.width-1,1-2*(y-b.top)/b.height)
+ ray.setFromCamera(pointerNdc,cam)
  const h=ray.intersectObjects([...live.filter(m=>m.visible),bin],true)[0]
  return h&&meshes.has(h.object)?groups[meshes.get(h.object)!][h.instanceId!]:null
 }
@@ -40,25 +52,34 @@ function clock(){
  if($('time').textContent!==t)$('time').textContent=t
  $('time').style.color=n<=30?'#da3646':''
 }
-function ui(flight=null){
-
+function ensureSlotNodes(count:number){
+ while(slots.children.length<count){
+  const s=document.createElement('div');s.className='slot';slots.append(s)
+ }
+ while(slots.children.length>count)slots.lastElementChild?.remove()
+}
+function ui(flight:FlightInfo|null=null){
  $('count').textContent=tray.length+' / '+limit
  slots.className=(mode?'select ':'')+(tray.length>limit?'full overflow':tray.length===limit?'full':'')
- slots.replaceChildren()
- for(let i=0;i<Math.max(limit,tray.length);i++){
-  const p=tray[i],s=document.createElement('div');s.className='slot'
+ const total=Math.max(limit,tray.length)
+ ensureSlotNodes(total)
+ for(let i=0;i<total;i++){
+  const p=tray[i],s=slots.children[i] as HTMLElement
   if(p){
-   s.classList.add('filled');s.title=info[p.k].name
+   s.className='slot filled';s.title=info[p.k].name
    s.onclick=()=>{if(!ready())return
     if(mode==='back'){
-     tray.splice(i,1);pile.putBack(p.k,p.id);stock.back--;mode='';dirty=true;tone(330);ui()
+     const res=removeFromTray(tray,i);tray=res.tray
+     if(res.removed)pile.putBack(res.removed.k,res.removed.id)
+     stock.back--;mode='';dirty=true;tone(330);ui()
     }else if(mode==='match')complete(p.k)
    }
+  }else{
+   s.className='slot';s.title='';s.onclick=null
   }
-  slots.append(s)
  }
  trayView(tray,flight,stage==='opening')
- for(const id of ['back','match','mix']){
+ for(const id of ['back','match','mix'] as BoosterId[]){
   $(id).disabled=stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
   $(id).classList.toggle('chosen',mode===id);$(id).querySelector('b').textContent=stock[id]||'+'
  }
@@ -80,38 +101,35 @@ function settle(n:number,flight){
  if(!pile.pieces.size&&!tray.length)dialog('win')
  else if(tray.length>=limit)dialog('overflow')
 }
-function pick(p:Piece,x:number,y:number){
+function pick(p:Piece|null,x:number,y:number){
  if(!p||!pile.pieces.has(p)||!ready()||mode==='back')return
  if(mode==='match')return complete(p.k,x,y)
  const from=origin(p)
  pile.remove(p)
- let i=tray.findIndex(a=>a.k===p.k)
- if(i<0)i=tray.length;else while(tray[i]?.k===p.k)i++
- tray.splice(i,0,{id:p.id,k:p.k})
- const matched=tray.filter(a=>a.k===p.k).length===3
- if(matched)tray.splice(i-2,3)
- settle(matched?3:0,{...from,id:p.id,k:p.k,index:i,matched});effect(p.k,x,y,matched,i)
+ const res=insertIntoTray(tray,{id:p.id,k:p.k},limit)
+ tray=res.tray
+ settle(res.matched?3:0,{...from,id:p.id,k:p.k,index:res.insertIndex,matched:res.matched});effect(p.k,x,y,res.matched,res.insertIndex)
 }
 function complete(k:number,x?:number,y?:number){
- const need=3-tray.filter(a=>a.k===k).length
+ const {tray:nextTray,need}=completeTripleInTray(tray,k)
  const a=[...pile.pieces].filter(p=>p.k===k).sort((a,b)=>b.b.translation().y-a.b.translation().y).slice(0,need)
  if(a.length<need)return
  const from=origin(a[0])
  a.forEach(p=>pile.remove(p))
- for(let i=tray.length-1;i>=0;i--)if(tray[i].k===k)tray.splice(i,1)
+ tray=nextTray
  stock.match--;settle(3,{...from,k,id:a[0].id,index:tray.length,matched:true})
  const b=cv.getBoundingClientRect();effect(k,x??b.left+b.width/2,y??b.top+b.height/2,true,tray.length)
 }
 function ready(){advance(performance.now());return stage==='play'&&!mixing}
-for(const id of ['back','match','mix'])$(id).onclick=()=>{
+for(const id of ['back','match','mix'] as BoosterId[])$(id).onclick=()=>{
  if(!ready())return
  if(!stock[id])return offer(id)
  if(id==='mix'){mode='';mixing=75;stock.mix--;pile.shuffle();tone(240,.32)}
  else mode=mode===id?'':id
  ui()
 }
-let adTimer
-function offer(id){
+let adTimer:ReturnType<typeof setInterval>|undefined
+function offer(id:BoosterId){
  mode=''
  dialog('ad')
  const names={back:'移出',match:'凑齐',mix:'打乱'}
@@ -134,7 +152,7 @@ function offer(id){
   },100)
  }
 }
-function dialog(type:string){
+function dialog(type:GameStage){
  $('watch').hidden=true
  if(!pile)return
  music(false);stage=type;click=null;hover=null;dirty=true
@@ -158,15 +176,22 @@ $('go').onclick=()=>{clearInterval(adTimer);$('watch').hidden=true;$('veil').hid
 $('again').onclick=()=>{seed=1-seed;start()}
 document.onvisibilitychange=()=>{if(document.hidden)pause('paused')}
 window.onkeydown=e=>{if(e.key==='Escape'){if(!$('veil').hidden&&!$('go').hidden)$('go').click();else if(mode){mode='';ui()}else pause('paused')}}
-cv.onpointerdown=e=>{if(!ready()||!e.isPrimary||e.button!==0)return;cv.setPointerCapture(e.pointerId);click={id:e.pointerId,x:e.clientX,y:e.clientY}}
-cv.onpointercancel=()=>{click=null}
+cv.onpointerdown=e=>{
+ if(!ready()||!e.isPrimary||e.button!==0)return
+ cv.setPointerCapture(e.pointerId)
+ const target=hit(e.clientX,e.clientY)
+ hover=target;dirty=true
+ click={id:e.pointerId,x:e.clientX,y:e.clientY,target}
+}
+cv.onpointercancel=()=>{click=null;hover=null;dirty=true}
 cv.onpointerup=e=>{
  if(click?.id!==e.pointerId)return
  const a=click;click=null
- if(Math.hypot(a.x-e.clientX,a.y-e.clientY)<14)pick(hit(e.clientX,e.clientY),e.clientX,e.clientY)
+ if(Math.hypot(a.x-e.clientX,a.y-e.clientY)<16)pick(a.target??hit(e.clientX,e.clientY),e.clientX,e.clientY)
+ else{hover=null;dirty=true}
 }
 let displaySecond=-1
-let pointer
+let pointer:[number,number]|null=null
 cv.onpointermove=e=>{if(e.pointerType==='mouse'&&stage==='play')pointer=[e.clientX,e.clientY]}
 cv.onpointerleave=()=>{pointer=null;hover=null;dirty=true}
 function start(){
@@ -176,20 +201,23 @@ function start(){
  resize();draw();ui()
 }
 function advance(now:number){
- const dt=Math.max(0,(now-last)/1000);last=Math.max(now,last)
+ const rawDt=Math.max(0,(now-last)/1000);last=Math.max(now,last)
+ const dt=Math.min(rawDt,MAX_FRAME_DT)
  if(stage==='play'){
   remaining-=dt
   if(remaining<=0){clock();dialog('timeout');return}
  }
  if(stage!=='play'&&stage!=='opening')return
- acc+=Math.min(dt,.083)
- while(acc>=1/60){
-  acc-=1/60
+ acc+=Math.min(dt,1/30)
+ let subSteps=0
+ while(acc>=1/60&&subSteps<MAX_SUB_STEPS){
+  acc-=1/60;subSteps++
   if(pile.active.size){pile.step();dirty=true}
   steps++
   if(mixing&&!--mixing)ui()
   if(stage==='opening'&&steps>=56){stage="play";music(true);ui();if(document.hidden)dialog('paused')}
  }
+ if(subSteps===MAX_SUB_STEPS)acc=0
 }
 function tick(now){
  advance(now)
@@ -197,7 +225,7 @@ function tick(now){
   const p=hit(pointer[0],pointer[1]);pointer=null
   if(hover!==p){hover=p;dirty=true}
  }
- if(dirty)draw()
+ if(dirty||hasActiveFlight())draw()
  if(stage==='play'&&Math.ceil(remaining)!==displaySecond){displaySecond=Math.ceil(remaining);clock()}
  requestAnimationFrame(tick)
 }

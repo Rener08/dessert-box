@@ -1,3 +1,4 @@
+import {smooth} from './src/surface'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -27,14 +28,13 @@ c.closePath();c.strokeStyle='#d8842b';c.lineWidth=6;c.stroke();c.fillStyle='#b63
 fill('#ffda71',0,493,256,19)
 fill('#cd7223',256,256,256,256)
 c.save();c.beginPath();c.rect(256,256,256,148);c.clip()
-for(let [o,w,col] of [[2,6,'#a75017'],[0,5,'#f5a23c'],[-1,1.6,'#ffce70']])for(let d of [-1,1])for(let j=-6;j<16;j++){
+for(let [o,w,col] of [[2,6,'#a75017'],[0,5,'#f5a23c'],[-1,1.6,'#ffce70']] as [number,number,string][])for(let d of [-1,1])for(let j=-6;j<16;j++){
  c.beginPath();c.moveTo(264+24*j+o,256);c.lineTo(264+24*j+o+148*d,404);c.strokeStyle=col;c.lineWidth=w;c.stroke()}
 c.restore()
 fill('#ff82a4',256,404,256,108)
 for(let i=0;i<87;i++)circle(269+rand()*229,413+rand()*88,rand()*3+.6,'#df365e')
 fill('#ff82a4',256,404,12,108)
-const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
-export {map,canvas}
+export {canvas}
 function uv(g,fn){
  let a=g.attributes.position,t=g.attributes.uv
  for(let j=0;j<a.count;j++){let [x,y]=fn(a.getX(j),a.getY(j),a.getZ(j),t.getX(j),t.getY(j));t.setXY(j,x/512,1-y/512)}
@@ -48,9 +48,11 @@ const orange=lathe([[0,-.186],[.92,-.186],[.977,-.166],[1,-.117],[1,.117],[.977,
 const popsicle=join(rounded(1.29,2.12,.72,.29,.34,(x,y)=>[380+x*99,128-(y-.34)*114]),rounded(.265,.98,.135,.067,-1.09,(x,y)=>[272+x*65,130-(y+1.09)*225]))
 const flan=lathe([[0,-.77],[.91,-.77],[.97,-.754],[1,-.70],[.997,-.634],[.76,.513],[.731,.644],[.68,.712],[.615,.745],[0,.75]],36,(x,y,z,u)=>[8+240*u,269+(.75-y)*153])
 let cone=lathe([[0,-1.47],[.052,-1.46],[.094,-1.4],[.728,.29],[.725,.36],[0,.36]],24,(x,y,z,u)=>[264+240*u,267+(.36-y)*69])
-let scoop=uv(new T.SphereGeometry(.89,24,14).translate(0,.694,0),(x,y,z,u,v)=>[264+240*u,412+90*(1-v)])
-let lip=uv(new T.TorusGeometry(.745,.18,8,72).rotateX(PI/2).translate(0,.362,0),(x,y,z)=>[262,434])
-let a=lip.attributes.position
-for(let i=0;i<a.count;i++){let x=a.getX(i),z=a.getZ(i),f=Math.cos(12*Math.atan2(z,x));a.setXYZ(i,x*(1+.037*f),a.getY(i)+.037*f,z*(1+.037*f))}
-lip.computeVertexNormals()
-export const models=[orange,popsicle,flan,join(cone,scoop,lip)]
+const scoop=lathe([[0,.22],[.61,.22],[.78,.246],[.851,.31],[.887,.405],[.898,.535],[.896,.70],[.854,.95],[.735,1.2],[.552,1.402],[.298,1.54],[0,1.584]],48,(x,y,z,u,v)=>[264+240*u,412+90*(1-v)])
+const a=scoop.attributes.position
+for(let i=0;i<a.count;i++){
+ const x=a.getX(i),z=a.getZ(i),y=a.getY(i),t=Math.atan2(z,x)
+ const f=(.5+.5*Math.cos(10*t+.48*Math.sin(t*3)))*Math.max(0,1-Math.abs(y-.31)*3)*Math.min(1,Math.hypot(x,z)*2)
+ a.setXYZ(i,x*(1+.07*f),y-.112*f,z*(1+.07*f))
+}
+export const models=[orange,popsicle,flan,join(cone,smooth(scoop))]

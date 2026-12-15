@@ -49,6 +49,18 @@ if(!falls){
  }
 }
 assert(falls>0)
+// Verify a dropped piece cannot freeze in mid-air before touching support
+const airTest=new Pile(0)
+for(const q of [...airTest.pieces]){airTest.w.removeRigidBody(q.b);airTest.pieces.delete(q);airTest.active.delete(q)}
+airTest.putBack(0,999)
+const airPiece=[...airTest.pieces][0]
+airPiece.b.setTranslation({x:0,y:8,z:0},true);airPiece.b.setLinvel({x:0,y:0,z:0},true)
+for(let t=0;t<12;t++)airTest.step()
+assert.equal(airPiece.active,true)
+for(let t=0;t<180;t++)airTest.step()
+assert.equal(airPiece.active,false)
+assert(airPiece.b.translation().y<1.5)
+airTest.w.free()
 p.putBack(target.k,target.id);run(140);p.shuffle();run(900)
 console.log('after shuffle',p.active.size);assert.equal(p.active.size,0);const stable=poses();run(180);assert.deepEqual(poses(),stable)
 for(let v of pos().values())assert(Math.abs(v.x)<5.1&&Math.abs(v.z)<5.8&&v.y>0&&v.y<11)

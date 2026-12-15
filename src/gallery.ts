@@ -17,9 +17,9 @@ function select(i){
  document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j===i));draw()
 }
 info.forEach((a,i)=>{let b=document.createElement('button');b.textContent=a.id+' '+a.name;b.onclick=()=>select(i);document.querySelector('nav').append(b)})
-document.querySelector('#white').onclick=()=>{plain=!plain;ms.forEach((m,i)=>m.material=plain?white:m.userData.mat);draw()}
+;(document.querySelector('#white') as HTMLElement).onclick=()=>{plain=!plain;ms.forEach((m,i)=>m.material=plain?white:m.userData.mat);draw()}
 ms.forEach(m=>m.userData.mat=m.material)
-document.querySelector('#bg').onclick=()=>document.body.classList.toggle('paper')
+;(document.querySelector('#bg') as HTMLElement).onclick=()=>document.body.classList.toggle('paper')
 controls.addEventListener('change',draw)
 window.onresize=()=>{let w=Math.min(innerWidth*.92,innerHeight*.54);r.setPixelRatio(Math.min(devicePixelRatio,2));r.setSize(w,w);draw()}
-select(4);window.onresize()
+select(4);window.dispatchEvent(new Event('resize'))
