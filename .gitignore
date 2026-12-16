@@ -36,3 +36,10 @@ dist/
 /docs/*
 !/docs/*.md
 /local-history/
+
+!/ui/forest/
+/ui/forest/*
+!/ui/forest/*.webp
+!/ui/forest/*.css
+!/ui/forest/*.js
+!/ui/forest/*.html

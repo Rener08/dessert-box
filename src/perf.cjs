@@ -4,7 +4,7 @@ const layouts=[1,2].map(n=>{const {order,frames}=require('../drop'+n+'.json');re
 const code=fs.readFileSync('src/play.ts','utf8').split('initialize().then')[0]+`
 window.boot=performance.now()-window.t0
 window.bench=async()=>{
- await initialize();start()
+ await initialize();lesson=false;start()
  const gl=r.getContext(),pixel=new Uint8Array(4)
  const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
  const settleBench=()=>{let steps=0,t=performance.now();while(pile.active.size&&steps<600){pile.step();steps++}

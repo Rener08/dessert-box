@@ -10,12 +10,12 @@ export class Pile{
  pieces=new Set<Piece>()
  active=new Set<Piece>()
  hulls=A.map(a=>R.ColliderDesc.convexHull(Float32Array.from(a.id==='02'?[-.75,.75].flatMap(y=>Array.from({length:16},(_,j)=>{const r=y<0?.89:.68,t=j*Math.PI/8;return [r*Math.cos(t),y,r*Math.sin(t)]}).flat()):a.pts.map(v=>v/1000)))!.setFriction(.54).setRestitution(.085))
- constructor(seed:number){
+ constructor(seed:number,private lesson?:{order:number[],pose:number[]}){
   this.w.timestep=1/60;this.w.numSolverIterations=6
   const wall=(x:number,y:number,z:number,a:number,b:number,c:number)=>this.w.createCollider(R.ColliderDesc.cuboid(a,b,c).setTranslation(x,y,z))
   wall(0,-.3,0,6,.3,6.5)
   for(const d of [-1,1]){wall(5.3*d,8,0,.3,9,6.3);wall(0,8,6*d,6,9,.3)}
-  const {order,pose}=LAYOUTS[seed]
+  const {order,pose}=lesson??LAYOUTS[seed]
   order.forEach((k,id)=>{
    let [x,y,z,i,j,l,w]=pose.slice(id*7,id*7+7).map(v=>v/10000)
    const b=this.w.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(x,y,z).setRotation({x:i,y:j,z:l,w}).setLinearDamping(.52).setAngularDamping(1.1))
@@ -33,6 +33,7 @@ export class Pile{
  remove(p:Piece){
   const v=p.b.translation()
   this.pieces.delete(p);this.active.delete(p);this.w.removeRigidBody(p.b)
+  if(this.lesson)return
   for(const q of this.pieces){
    const t=q.b.translation(),dy=t.y-v.y,dx=t.x-v.x,dz=t.z-v.z
    const radius=halfWidths[p.k]+halfWidths[q.k]+.22

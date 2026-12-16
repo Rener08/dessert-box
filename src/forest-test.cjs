@@ -1,0 +1,56 @@
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path')
+const server=http.createServer((req,res)=>{
+ const f=path.basename(decodeURI(req.url))||'index.html'
+ if(!fs.existsSync('dist/site/'+f)){res.writeHead(404);res.end();return}
+ res.setHeader('content-type',({js:'text/javascript',css:'text/css',html:'text/html',webp:'image/webp'})[f.split('.').pop()])
+ fs.createReadStream('dist/site/'+f).pipe(res)
+})
+;(async()=>{
+ server.listen(0,'127.0.0.1')
+ const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+ try{
+ const p=await b.newPage(),errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ const tap=t=>p.getByText(t,{exact:true}).first().click(),game=p.frameLocator('iframe'),click=id=>game.locator('#'+id).click()
+ const data=()=>p.evaluate(()=>JSON.parse(localStorage['ant-forest.v1']))
+ p.setDefaultTimeout(15000)
+ await p.goto(process.argv[2]||'http://127.0.0.1:'+server.address().port+'/')
+ for(const [width,height] of [[578,942],[320,568],[430,932],[390,844]]){
+ await p.setViewportSize({width,height})
+ const rect=await p.locator('main').boundingBox()
+ assert(Math.abs(rect.width*2-rect.height)<1)
+ await p.screenshot({path:'dist/forest-'+width+'.png'})
+ }
+ await tap('签到');await tap('领取奖励');await tap('×');await p.reload()
+ assert.deepEqual((await data()).stock,[2,1,1])
+ await tap('开始搬家');await tap('开始练习');await game.locator('#guide svg').waitFor()
+ assert.equal((await data()).energy,3)
+ await click('skip');await game.locator('main:not([inert]) #mix:enabled').waitFor()
+ assert.equal((await data()).energy,2)
+ await click('mix');await click('pause');await click('again');await click('again')
+ await game.locator('main:not([inert]) #mix:enabled').waitFor()
+ assert.equal((await data()).energy,1)
+ assert.equal(await game.locator('#mix b').textContent(),'+')
+ await click('pause');await click('lobby')
+ await tap('开始搬家');await tap('开始挑战');await game.locator('main:not([inert]) #mix:enabled').waitFor()
+ assert.equal((await data()).energy,0)
+ await click('pause');await click('lobby');await p.reload();await tap('今日已完成')
+ assert.equal((await data()).energy,0)
+ // Simulate a previous-day save, then exercise the settlement boundary.
+ await p.evaluate(()=>{const v=JSON.parse(localStorage['ant-forest.v1']);v.day=1;v.ants=12;localStorage['ant-forest.v1']=JSON.stringify(v)})
+ await p.reload()
+ assert.equal((await data()).energy,3)
+ await tap('图鉴');await p.locator('.tile').nth(7).click();await tap('设为心愿');await tap('×')
+ await p.evaluate(()=>{forest.enter();forest.finish(true,80,65);forest.finish(true,80,65)})
+ assert.equal((await data()).ants,14)
+ assert.deepEqual((await data()).owned,[7])
+ await tap('回到树屋');await tap('树屋');await tap('建造补给站');await tap('领取打乱');await tap('×')
+ await tap('任务');await tap('领取');await tap('×')
+ assert.deepEqual((await data()).stock,[3,1,1])
+ await p.evaluate(()=>{forest.enter();forest.finish(false,5,0)})
+ assert.equal((await data()).groups,85)
+ assert.deepEqual(errors,[])
+ console.log('Forest navigation, proportion, inventory and attempts passed')
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close())

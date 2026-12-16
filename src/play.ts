@@ -1,3 +1,11 @@
+import {firstVisit,finishLesson,lessonLayout,guide} from './tutorial'
+type Forest = {
+ tutorial:boolean; learn():void; enter():BoosterStock|null; canStart():boolean
+ sync(items:BoosterStock):void; home():void; finish(win:boolean,count:number,seconds:number):void
+}
+const forest:Forest|undefined=window.parent===window?undefined:(window.parent as Window & {forest?:Forest}).forest
+let lesson=forest?.tutorial??firstVisit()
+
 import {music,begin,toggle,playTone} from "./music"
 import {shrinkTriple,origin,trayView,hasActiveFlight,renderOverlay} from './flight'
 import * as T from 'three'
@@ -56,7 +64,12 @@ function hit(x:number,y:number){
  pointerNdc.set(2*(x-b.left)/b.width-1,1-2*(y-b.top)/b.height)
  ray.setFromCamera(pointerNdc,cam)
  const h=ray.intersectObjects([...live.filter(m=>m.visible),bin],true)[0]
- return h&&meshes.has(h.object)?groups[meshes.get(h.object)!][h.instanceId!]:null
+ if(h&&meshes.has(h.object))return groups[meshes.get(h.object)!][h.instanceId!]
+ // The tutorial pointer aims at the center, including the hole of a ring.
+ if(lesson)for(const p of pile.pieces){
+  if(info[p.k].id==='14'&&ray.ray.distanceToPoint(new T.Vector3().copy(p.b.translation()))<.45)return p
+ }
+ return null
 }
 function clock(){
  const n=Math.max(0,Math.ceil(remaining)),t=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
@@ -83,7 +96,7 @@ function ui(flight:FlightInfo|null=null){
     if(mode==='back'){
      const res=removeFromTray(tray,i);tray=res.tray
      if(res.removed)pile.putBack(res.removed.k,res.removed.id)
-     changed=true;stock.back--;mode='';dirty=true;tone(330);ui()
+     changed=true;stock.back--;forest?.sync(stock);mode='';dirty=true;tone(330);ui()
     }else if(mode==='match')complete(p.k)
    }
   }else{
@@ -92,21 +105,26 @@ function ui(flight:FlightInfo|null=null){
  }
  trayView(tray,flight,stage==='opening')
  for(const id of ['back','match','mix'] as BoosterId[]){
-  ;($(id) as HTMLButtonElement).disabled=!!match||stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
+  ;($(id) as HTMLButtonElement).disabled=lesson||!!match||stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
   $(id).classList.toggle('chosen',mode===id);$(id).querySelector('b')!.textContent=String(stock[id]||'+')
  }
  $('hint').classList.toggle('urgent',!!mode||tray.length===limit-1)
  $('hint').textContent=stage==='opening'?'甜品落盒中…':match?'甜品入盘中…':mixing?'正在打乱…':mode==='back'?'点暂存盘中的一件放回盒内 · 再按取消':mode==='match'?'点盒中或暂存盘中的甜品 · 再按取消':tray.length===limit-1?'只剩一格，第七件必须消除！':'点击甜品，集齐三个相同的就能消除'
  clock()
+ if(lesson&&stage==='play'){
+  $('hint').classList.add('urgent')
+  guide(pile.pieces,tray,cleared,!!match)
+ }
 }
 function effect(k:number){
  const center=tray.findIndex(p=>p.k===k)+1
  const {left,top,width}=slots.children[center].getBoundingClientRect()
  const x=left+width/2,y=top
-  const a=document.createElement('div');a.className='pop';a.textContent='✦  +3'
+  const a=document.createElement('div');a.className='pop';a.textContent=tray.length===7?'漂亮解围！':nowCombo()?'连消漂亮！':'✦  +3'
   document.body.append(a);a.style.left=x-30+'px';a.style.top=y-25+'px'
   a.animate([{transform:'translateY(0)'},{transform:'translateY(-64px)',opacity:0}],{duration:680}).onfinish=()=>a.remove()
 }
+function nowCombo(){return performance.now()-lastMatch<3500}
 let lastMatch=-Infinity,combo=0
 let match:{k:number,next:TrayItem[],landed?:number,popped?:number}|null=null
 const queued:Piece[]=[]
@@ -153,6 +171,11 @@ function pick(p:Piece|null){
  if(!p||!pile.pieces.has(p)||!ready()||mode==='back')return
  if(match){if(!queued.includes(p))queued.push(p);return}
  if(mode==='match')return complete(p.k)
+ // Six different singles would leave no possible triple on the seventh pick.
+ if(lesson&&tray.length===5&&new Set(tray.map(t=>t.k)).size===5&&!tray.some(t=>t.k===p.k)){
+  $('hint').textContent='先选盘里已有的甜品，留出消除的位置'
+  hover=null;dirty=true;return
+ }
  const from=origin(p)
  pile.remove(p)
  const res=insertIntoTray(tray,{id:p.id,k:p.k},limit)
@@ -167,13 +190,13 @@ function complete(k:number){
  if(a.length<need)return
  const flights=a.map(p=>({...origin(p),k,id:p.id,index:tray.length,matched:true}))
  a.forEach(p=>pile.remove(p))
- stock.match--;stageTriple(k,nextTray,flights)
+ stock.match--;forest?.sync(stock);stageTriple(k,nextTray,flights)
 }
 function ready(){advance(performance.now());return stage==='play'&&!mixing}
 for(const id of ['back','match','mix'] as BoosterId[])$(id).onclick=()=>{
  if(!ready())return
  if(!stock[id])return offer(id)
- if(id==='mix'){mode='';mixing=75;stock.mix--;pile.shuffle();tone(240,.32)}
+ if(id==='mix'){mode='';mixing=75;stock.mix--;forest?.sync(stock);pile.shuffle();tone(240,.32)}
  else mode=mode===id?'':id
  ui()
 }
@@ -196,7 +219,7 @@ function offer(id:BoosterId){
    stamp=now
    $('desc').textContent='甜品时光 · 还剩 '+Math.ceil((5000-elapsed)/1000)+' 秒'
    if(elapsed>=5000&&stage==='ad'){
-    clearInterval(adTimer);stock[id]++;tone(840);$('go').click()
+    clearInterval(adTimer);stock[id]++;forest?.sync(stock);tone(840);$('go').click()
    }
   },100)
  }
@@ -206,10 +229,24 @@ function dialog(type:Exclude<GameStage,'loading'|'opening'|'play'>){
  if(!pile)return
  music(false);stage=type;click=null;hover=null;dirty=true
  const won=type==='win',over=type==='overflow',ended=won||over||type==='timeout'
+ if(forest&&ended&&!lesson){forest.finish(won,cleared/3,remaining);return}
+ $('lobby').hidden=!forest||type==='ad'
  $('title').textContent=({ad:'',win:'甜品盒清空啦！',overflow:'暂存盘满了',timeout:'时间到了',paused:'休息一下',help:'玩法说明',restart:'重新开始？'})[type]
  $('desc').textContent=type==='help'?'8 分钟内清空 240 件甜品。点最上方可见的甜品，三个同款自动消除。第七件放入后没有消除就会失败。移出可放回一件，凑齐可指定同款，打乱可翻动整盒。每种初始一次，用完点 + 看模拟广告补一次。':type==='restart'?'当前进度将清空，换一盒甜品。':(over?'第七件没能凑成三个。':'')+'已消除 '+cleared+' 件 · '+cleared/3+' 组'
  $('prefs').hidden=type!=='paused';$('go').hidden=ended;$('go').textContent=type==='restart'?'取消':'继续'
  $('again').hidden=type==='help';$('again').textContent=ended?'再来一局':'重新开始'
+ $('guide').hidden=true
+ if(lesson&&won){
+  finishLesson()
+  $('title').textContent='第一关通过！'
+  $('desc').textContent='第二关有 8 分钟。暂存盘只有 7 格，第 7 件放下后要能消除。'
+  $('again').textContent='进入第二关'
+ }
+ if(forest){
+  if(type==='restart')$('desc').textContent='本局进度将清空，重新开局再扣一次挑战机会。'
+  if(type==='paused'&&!lesson)$('again').hidden=!forest.canStart()
+  if(lesson&&won){forest.learn();$('again').textContent='进入第二关 · 消耗 1 次';$('again').hidden=!forest.canStart()}
+ }
  $('veil').hidden=false
 }
 const key='dessert-box.preferences.v1'
@@ -235,7 +272,17 @@ $('buzz').onclick=()=>{vibrate=!vibrate;setPref('buzz','震动 '+(vibrate?'开':
 function pause(t:'paused'){if(stage==='play'){advance(performance.now());if(stage==='play')dialog(t)}}
 $('pause').onclick=()=>pause('paused')
 $('go').onclick=()=>{clearInterval(adTimer);$('watch').hidden=true;$('veil').hidden=true;stage="play";music(true);last=performance.now();ui()}
-$('again').onclick=()=>{seed=1-seed;start()}
+function challenge(){
+ finishLesson();forest?.learn();lesson=false;seed=forest?Math.floor(Math.random()*2):0;start()
+}
+$('skip').onclick=()=>{if(lesson&&stage==='play'&&!match)challenge()}
+$('lobby').onclick=()=>{music(false);forest?.home()}
+$('again').onclick=()=>{
+ if(forest&&!lesson&&stage==='paused')return dialog('restart')
+ if(lesson&&stage==='win')return challenge()
+ if(!lesson)seed=1-seed
+ start()
+}
 document.onvisibilitychange=()=>{if(document.hidden)pause('paused')}
 window.onkeydown=e=>{if(e.key==='Escape'){if(!$('veil').hidden&&!$('go').hidden)$('go').click();else if(mode){mode='';ui()}else pause('paused')}}
 cv.onpointerdown=e=>{
@@ -257,11 +304,22 @@ let pointer:[number,number]|null=null
 cv.onpointermove=e=>{if(e.pointerType==='mouse'&&stage==='play')pointer=[e.clientX,e.clientY]}
 cv.onpointerleave=()=>{pointer=null;hover=null;dirty=true}
 function start(){
+ if(forest&&!lesson&&!pile)seed=Math.floor(Math.random()*2)
  match=null;queued.length=0;shrinkTriple(-1,1);document.querySelectorAll(".pop").forEach(n=>n.remove())
  combo=0;lastMatch=-Infinity
- pile?.w.free();pile=new Pile(seed);steps=0;acc=0;mode='';mixing=0;remaining=level.seconds;cleared=0
- stock={back:cfg.boosters.return,match:cfg.boosters.complete,mix:cfg.boosters.shuffle}
+ pile?.w.free();pile=new Pile(seed,lesson?lessonLayout():undefined);steps=0;acc=0;mode='';mixing=0;remaining=lesson?cfg.levels[0].seconds:level.seconds;cleared=0
+ if(forest&&!lesson){
+  const balance=forest.enter()
+  if(!balance)return
+  stock=balance
+ }else stock={back:cfg.boosters.return,match:cfg.boosters.complete,mix:cfg.boosters.shuffle}
  tray.length=0;hover=null;click=null;stage='opening';pointer=null;last=performance.now();$('veil').hidden=true
+ document.body.classList.toggle('lesson',lesson)
+ $('guide').hidden=true;$('lessonBar').hidden=!lesson
+ if(forest&&lesson){
+  $('skip').hidden=!forest.canStart()
+  $('skip').textContent='跳过教学，进入第二关（消耗 1 次）'
+ }
  resize();draw(true);ui()
  document.getElementById('loading')?.remove()
  document.querySelector('main')?.removeAttribute('inert')
@@ -281,7 +339,7 @@ function advance(now:number){
   if(pile.active.size){pile.step();changed=dirty=true}
   steps++
   if(mixing&&!--mixing)ui()
-  if(stage==='opening'&&steps>=56){stage="play";music(true);ui();if(document.hidden)dialog('paused')}
+  if(stage==='opening'&&steps>=(lesson?1:56)){stage="play";music(true);ui();if(document.hidden)dialog('paused')}
  }
  if(subSteps===MAX_SUB_STEPS)acc=0
 }
@@ -302,6 +360,7 @@ function layout(){
  pending=true
  requestAnimationFrame(()=>{
   pending=false;resize();trayView(tray,null,false,true);dirty=true
+  if(lesson&&stage==='play')guide(pile.pieces,tray,cleared,!!match)
  })
 }
 const observer=new ResizeObserver(layout)
