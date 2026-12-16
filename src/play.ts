@@ -1,5 +1,5 @@
 import {music,begin,toggle,playTone} from "./music"
-import {origin,trayView,hasActiveFlight,renderOverlay} from './flight'
+import {shrinkTriple,origin,trayView,hasActiveFlight,renderOverlay} from './flight'
 import * as T from 'three'
 import {cam,cv,live,scene,bin,r,info,resize,getCvRect} from './scene'
 import {initialize,Pile,Piece} from './physics'
@@ -70,15 +70,16 @@ function ensureSlotNodes(count:number){
  while(slots.children.length>count)slots.lastElementChild?.remove()
 }
 function ui(flight:FlightInfo|null=null){
- $('count').textContent=tray.length+' / '+limit
- slots.className=(mode?'select ':'')+(tray.length>limit?'full overflow':tray.length===limit?'full':'')
+ $('count').textContent=Math.min(limit,tray.length)+' / '+limit
+ slots.style.gridTemplateColumns=tray.length>limit?'repeat('+tray.length+',1fr)':''
+ slots.className=(!match&&(mode?'select ':'')+(tray.length>limit?'full overflow':tray.length===limit?'full':''))||''
  const total=Math.max(limit,tray.length)
  ensureSlotNodes(total)
  for(let i=0;i<total;i++){
   const p=tray[i],s=slots.children[i] as HTMLElement
   if(p){
    s.className='slot filled';s.title=info[p.k].name
-   s.onclick=()=>{if(!ready())return
+   s.onclick=()=>{if(match||!ready())return
     if(mode==='back'){
      const res=removeFromTray(tray,i);tray=res.tray
      if(res.removed)pile.putBack(res.removed.k,res.removed.id)
@@ -91,23 +92,53 @@ function ui(flight:FlightInfo|null=null){
  }
  trayView(tray,flight,stage==='opening')
  for(const id of ['back','match','mix'] as BoosterId[]){
-  ;($(id) as HTMLButtonElement).disabled=stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
+  ;($(id) as HTMLButtonElement).disabled=!!match||stage!=='play'||mixing>0||(id==='back'&&!tray.length&&!!stock[id])
   $(id).classList.toggle('chosen',mode===id);$(id).querySelector('b')!.textContent=String(stock[id]||'+')
  }
  $('hint').classList.toggle('urgent',!!mode||tray.length===limit-1)
- $('hint').textContent=stage==='opening'?'甜品落盒中…':mixing?'正在打乱…':mode==='back'?'点暂存盘中的一件放回盒内 · 再按取消':mode==='match'?'点盒中或暂存盘中的甜品 · 再按取消':tray.length===limit-1?'只剩一格，第七件必须消除！':'点击甜品，集齐三个相同的就能消除'
+ $('hint').textContent=stage==='opening'?'甜品落盒中…':match?'甜品入盘中…':mixing?'正在打乱…':mode==='back'?'点暂存盘中的一件放回盒内 · 再按取消':mode==='match'?'点盒中或暂存盘中的甜品 · 再按取消':tray.length===limit-1?'只剩一格，第七件必须消除！':'点击甜品，集齐三个相同的就能消除'
  clock()
 }
-function effect(k:number,x:number,y:number,matched:boolean,index:number){
- if(matched){
+function effect(k:number){
+ const center=tray.findIndex(p=>p.k===k)+1
+ const {left,top,width}=slots.children[center].getBoundingClientRect()
+ const x=left+width/2,y=top
   const a=document.createElement('div');a.className='pop';a.textContent='✦  +3'
   document.body.append(a);a.style.left=x-30+'px';a.style.top=y-25+'px'
   a.animate([{transform:'translateY(0)'},{transform:'translateY(-64px)',opacity:0}],{duration:680}).onfinish=()=>a.remove()
- }
 }
 let lastMatch=-Infinity,combo=0
-function settle(n:number,flight:FlightInfo){
- changed=true;cleared+=n;mode='';hover=null;dirty=true
+let match:{k:number,next:TrayItem[],landed?:number,popped?:number}|null=null
+const queued:Piece[]=[]
+function animateMatch(now:number){
+ if(!match||stage!=='play'||hasActiveFlight())return
+ // An actual full-size landing frame precedes the hold, even on slow devices.
+ match.landed??=now
+ if(now-match.landed<75)return
+ if(match.popped===undefined){
+  match.popped=now
+  effect(match.k)
+  feedback(3)
+ }
+ const t=Math.min(1,(now-match.popped)/145)
+ shrinkTriple(match.k,1-t*t)
+ dirty=true
+ if(t<1)return
+ tray=match.next;match=null;shrinkTriple(-1,1);ui()
+ if(!pile.pieces.size&&!tray.length){dialog('win');return}
+ while(queued.length&&!match&&stage==='play')pick(queued.shift()!)
+}
+function stageTriple(k:number,next:TrayItem[],incoming:FlightInfo[]){
+ const first=tray.findIndex(p=>p.k===k)
+ let index=first<0?tray.length:first+tray.filter(p=>p.k===k).length
+ match={k,next}
+ for(const f of incoming)tray.splice(index++,0,{id:f.id,k})
+ mode='';hover=null;changed=dirty=true
+ ui()
+ for(const f of incoming)trayView(tray,f)
+}
+function feedback(n:number){
+ cleared+=n
  if(n){
   const now=performance.now()
   combo=now-lastMatch<3500?Math.min(4,combo+1):0
@@ -116,28 +147,27 @@ function settle(n:number,flight:FlightInfo){
   tone(660*rate);tone(830*rate,.14,.07);tone(990*rate,.2,.14)
  }else tone(440)
  if(vibrate)navigator.vibrate?.(n?22:9)
- ui(flight)
- if(!pile.pieces.size&&!tray.length)dialog('win')
- else if(tray.length>=limit)dialog('overflow')
+
 }
-function pick(p:Piece|null,x:number,y:number){
+function pick(p:Piece|null){
  if(!p||!pile.pieces.has(p)||!ready()||mode==='back')return
- if(mode==='match')return complete(p.k,x,y)
+ if(match){if(!queued.includes(p))queued.push(p);return}
+ if(mode==='match')return complete(p.k)
  const from=origin(p)
  pile.remove(p)
  const res=insertIntoTray(tray,{id:p.id,k:p.k},limit)
- tray=res.tray
- settle(res.matched?3:0,{...from,id:p.id,k:p.k,index:res.insertIndex,matched:res.matched});effect(p.k,x,y,res.matched,res.insertIndex)
+ const f={...from,id:p.id,k:p.k,index:res.insertIndex,matched:res.matched}
+ if(res.matched)return stageTriple(p.k,res.tray,[f])
+ tray=res.tray;changed=dirty=true;hover=null;feedback(0);ui(f)
+ if(res.overflow)dialog('overflow')
 }
-function complete(k:number,x?:number,y?:number){
+function complete(k:number){
  const {tray:nextTray,need}=completeTripleInTray(tray,k)
  const a=[...pile.pieces].filter(p=>p.k===k).sort((a,b)=>b.b.translation().y-a.b.translation().y).slice(0,need)
  if(a.length<need)return
- const from=origin(a[0])
+ const flights=a.map(p=>({...origin(p),k,id:p.id,index:tray.length,matched:true}))
  a.forEach(p=>pile.remove(p))
- tray=nextTray
- stock.match--;settle(3,{...from,k,id:a[0].id,index:tray.length,matched:true})
- const b=getCvRect();effect(k,x??b.left+b.width/2,y??b.top+b.height/2,true,tray.length)
+ stock.match--;stageTriple(k,nextTray,flights)
 }
 function ready(){advance(performance.now());return stage==='play'&&!mixing}
 for(const id of ['back','match','mix'] as BoosterId[])$(id).onclick=()=>{
@@ -219,7 +249,7 @@ cv.onpointercancel=()=>{click=null;hover=null;dirty=true}
 cv.onpointerup=e=>{
  if(click?.id!==e.pointerId)return
  const a=click;click=null
- if(Math.hypot(a.x-e.clientX,a.y-e.clientY)<16)pick(a.target??hit(e.clientX,e.clientY),e.clientX,e.clientY)
+ if(Math.hypot(a.x-e.clientX,a.y-e.clientY)<16)pick(a.target??hit(e.clientX,e.clientY))
  else{hover=null;dirty=true}
 }
 let displaySecond=-1
@@ -227,18 +257,21 @@ let pointer:[number,number]|null=null
 cv.onpointermove=e=>{if(e.pointerType==='mouse'&&stage==='play')pointer=[e.clientX,e.clientY]}
 cv.onpointerleave=()=>{pointer=null;hover=null;dirty=true}
 function start(){
+ match=null;queued.length=0;shrinkTriple(-1,1);document.querySelectorAll(".pop").forEach(n=>n.remove())
  combo=0;lastMatch=-Infinity
  pile?.w.free();pile=new Pile(seed);steps=0;acc=0;mode='';mixing=0;remaining=level.seconds;cleared=0
  stock={back:cfg.boosters.return,match:cfg.boosters.complete,mix:cfg.boosters.shuffle}
  tray.length=0;hover=null;click=null;stage='opening';pointer=null;last=performance.now();$('veil').hidden=true
  resize();draw(true);ui()
+ document.getElementById('loading')?.remove()
+ document.querySelector('main')?.removeAttribute('inert')
 }
 function advance(now:number){
  const rawDt=Math.max(0,(now-last)/1000);last=Math.max(now,last)
  const dt=Math.min(rawDt,MAX_FRAME_DT)
  if(stage==='play'){
   remaining-=dt
-  if(remaining<=0){clock();dialog('timeout');return}
+  if(remaining<=0&&!(match&&!pile.pieces.size&&!match.next.length)){clock();dialog('timeout');return}
  }
  if(stage!=='play'&&stage!=='opening')return
  acc+=Math.min(dt,1/30)
@@ -258,6 +291,7 @@ function tick(now:number){
   const p=hit(pointer[0],pointer[1]);pointer=null
   if(hover!==p){hover=p;dirty=true}
  }
+ animateMatch(now)
  if(dirty||hasActiveFlight())draw()
  if(stage==='play'&&Math.ceil(remaining)!==displaySecond){displaySecond=Math.ceil(remaining);clock()}
  requestAnimationFrame(tick)
@@ -276,4 +310,4 @@ window.addEventListener('resize',layout)
 window.addEventListener('scroll',layout,true)
 window.visualViewport?.addEventListener('resize',layout)
 window.visualViewport?.addEventListener('scroll',layout)
-initialize().then(()=>{start();requestAnimationFrame(tick)}).catch(err=>{$('hint').textContent='加载失败，请刷新页面';console.error(err)})
+initialize().then(()=>{start();requestAnimationFrame(tick)}).catch(err=>{document.getElementById('retry')?.removeAttribute('hidden');$('hint').textContent='加载失败，请刷新页面';console.error(err)})

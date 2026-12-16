@@ -1,0 +1,20 @@
+<div id="loading" role="status">
+ <svg width="108" height="108" viewBox="0 0 110 110" aria-hidden="true">
+ <circle cx="55" cy="59" r="34" stroke="#dc874a" fill="none" stroke-width="30"/>
+ <circle cx="55" cy="54" r="34" stroke="#ffbd78" fill="none" stroke-width="31"/>
+ <circle cx="55" cy="50" r="34" stroke="#ff84a4" fill="none" stroke-width="29"/>
+ <g fill="none" stroke-linecap="round" stroke-width="5"><path stroke="#ffefd6" d="M20 40l5-7M50 16l9 1M84 64l6-5M41 79l7 5"/><path stroke="#a64958" d="M35 24l6 4M71 29l6-5M27 68l5-5M66 81l7-2"/><path stroke="#9aeee0" d="M17 54l5 3M88 41l-5-5M55 89l4-7"/></g>
+ </svg>
+ <strong>甜品盒</strong><span>正在装入甜品…</span>
+ <button hidden id="retry" onclick="location.reload()">加载失败，点此重试</button>
+</div>
+<style>
+#loading{position:absolute;inset:0;pointer-events:auto;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 38%,#fffaf4,#ffe6ef);color:#91445c;font-weight:bold}
+#loading strong{font-size:32px;letter-spacing:.12em;padding-left:.12em}
+#loading span{font-size:14px;color:#ac6579}
+#loading svg{filter:drop-shadow(0 8px 7px #d9587928);animation:bob 1.4s ease-in-out infinite}
+#retry{padding:10px 20px}
+#loading:has(#retry:not([hidden])) span{display:none}
+@keyframes bob{50%{transform:translateY(-7px) rotate(12deg)}}
+@media(prefers-reduced-motion:reduce){#loading svg{animation:none}}
+</style>

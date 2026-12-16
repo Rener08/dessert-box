@@ -20,6 +20,8 @@ const flying=new Map<number,ActiveFlight>()
 const tmpVec=new T.Vector3()
 const tmpQuat=new T.Quaternion()
 let slotRects:DOMRect[]=[]
+let shrinking=-1, factor=1
+export function shrinkTriple(k:number,scale:number){shrinking=k;factor=scale}
 let currentTray:TrayItem[]=[]
 
 export function origin(p:{b:{translation:()=>T.Vector3Like,rotation:()=>T.QuaternionLike}}){
@@ -61,9 +63,9 @@ export function renderOverlay(r:T.WebGLRenderer){
    const arc=Math.sin(t*Math.PI),a=t*t*(3-2*t)
    m.position.set(f.x+(x-f.x)*a,innerHeight-f.y-(y-f.y)*a+arc*55,200)
    m.quaternion.copy(tmpQuat.copy(f.q).slerp(m.quaternion,a));m.rotateY(arc*.86)
-   m.scale.setScalar((f.scale+(target-f.scale)*a)*(1+.18*arc)*(f.matched?Math.min(1,(1-t)*5):1))
+   m.scale.setScalar((f.scale+(target-f.scale)*a)*(1+.18*arc))
   }else{
-   m.position.set(x,innerHeight-y,0);m.scale.setScalar(target)
+   m.position.set(x,innerHeight-y,0);m.scale.setScalar(target*(k===shrinking?factor:1))
   }
  }
  const now=performance.now()

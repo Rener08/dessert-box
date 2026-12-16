@@ -1,6 +1,6 @@
 # 甜品盒
 
-[在线试玩](https://dessert-box.pages.dev/) · Cloudflare Pages 固定生产地址。当前为手动发布。运行 `npm test` 后，将 `dist/甜品盒.html` 作为唯一的 `index.html` 放入空目录，用 Wrangler Pages 部署到 `dessert-box` 项目的 `main` 分支。不要上传整个 dist。
+[在线试玩](https://dessert-box.pages.dev/) · Cloudflare Pages 固定生产地址。当前为手动发布。运行 `npm test` 后，将 `dist/site/` 中的 index.html、它引用的 game-*.js 和 _headers 一并用 Wrangler Pages 部署到 `dessert-box` 项目的 `main` 分支。不要上传整个 dist。
 
 从 GitHub 协作时先看 [AI Studio 入口](GEMINI.md)、[项目规则](docs/game.md) 和对应任务。不需要单独的 UI 压缩包。local-history 只存本机历史资料，不参与构建。
 独立网页项目。Node 22+，运行 `npm ci` 和 `npm run build`，浏览器打开 dist/甜品盒.html 或 dist/图鉴.html。安装 Chrome 后运行 `npm test`。生成的 HTML 离线可用，无需上传 dist。

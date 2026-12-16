@@ -9,7 +9,14 @@ await p.goto(require('url').pathToFileURL(__dirname+'/../dist/甜品盒.html').h
 await ready();await p.waitForTimeout(1800)
 await p.screenshot({path:'../dist/sweet.jpg'})
 for(const [x,y] of [[350,400],[424,366],[561,381]]){
- await tap(x,y);await p.waitForTimeout(320)
+ await tap(x,y)
+ if(x===561){
+  assert.equal(await p.locator('.filled').count(),3)
+  await p.waitForTimeout(180)
+  assert.equal(await p.locator('.pop').count(),0)
+  await p.waitForSelector('.pop')
+  await ready()
+ }else await p.waitForTimeout(320)
  console.log(await p.locator('.filled').evaluateAll(a=>a.map(x=>x.title)),await text('count'))
 }
 assert.equal(await text('count'),'0 / 7')
@@ -28,7 +35,7 @@ for(let [i,[x,y]] of sequence.entries()){
  await tap(x,y);await p.waitForTimeout(140)
  console.log(i+1,await text('count'))
  if(i===5||i===8)assert.equal(await text('count'),'6 / 7')
- if(i===6)assert.equal(await text('count'),'4 / 7')
+ if(i===6){await ready();assert.equal(await text('count'),'4 / 7')}
 }
 assert.equal(await text('title'),'暂存盘满了')
 await click('again');await ready()
